@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common.cuh"
+#undef TURING_MMA_AVAILABLE
 
 #include <climits>
 #include <cstdint>
@@ -187,7 +188,7 @@ struct ggml_cuda_mmq_config {
 
     // TODO transition all combinations of GPUs and quantizations to the MMA data layout.
     __host__ int use_mma_data_layout(const int cc) const {
-        if (amd_mfma_available(cc) || amd_wmma_available(cc) || turing_mma_available(cc)) {
+        if (amd_mfma_available(cc) || amd_wmma_available(cc)) {
             return true;
         }
         return false;

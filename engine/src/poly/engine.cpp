@@ -3831,7 +3831,7 @@ void Engine::cover(int64_t end) {
     try {
         cover_rows(end);
     } catch (const KvFull& e) {
-        if (!kv_staged_ || kv_demoted_ || kv_promoting_ || pos_ <= 0) throw;
+        if (!kv_staged_ || kv_demoted_ || kv_promoting_ || (pos_ <= 0 && end <= kv_stage_resident_)) throw;
         std::fprintf(stderr, "strata-poly: %s; cutting the attention cache at %lld tokens and reading on through the ring\n",
                      e.what(), (long long) pos_);
         demote_kv(/*force=*/true);
@@ -3995,10 +3995,10 @@ void Engine::demote_kv(bool force) {
     // The poll limiter lets a poll through when the KV step grew or its interval has passed, and a cut makes the step smaller: a cut
     // that follows a poll within the interval (the forced cut of cover() comes straight after the one that found the card full)
     // would give the VRAM back to nobody.  The cut changes the card's free VRAM by gigabytes: poll now.
-    if (freed)
+    if (freed || force)
         for (Engine* e = this; e; e = e->next_.get()) e->vram_limiter_.reset();
-    if (freed) mind_vram();
-    if (freed && cached_experts() == had)
+    if (freed || force) mind_vram();
+    if ((freed || force) && cached_experts() == had)
         for (Engine* e = this; e; e = e->next_.get()) e->grow_from_pool();
     std::fprintf(stderr, "strata-poly: the attention cache is cut to its %d-row ring and the block cache at %lld tokens "
                          "(%.0f ms): %.2f GiB given back, the expert cache %d -> %d experts\n",

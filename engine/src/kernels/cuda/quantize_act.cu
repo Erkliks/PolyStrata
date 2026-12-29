@@ -224,10 +224,10 @@ void swilu_quantize_q8_0_launch(const float* gate, const float* up, float* gate_
     const int threads = 128;                                 // 4 warps = 4 blocks of 32 pairs
     const unsigned grid = (unsigned) ((nb + 3) / 4);
     if (scales != nullptr)
-        swilu_quantize_q8_0_kernel<KIND, true><<<grid, threads, 0, (cudaStream_t) stream>>>(
+        swilu_quantize_q8_0_kernel<KIND, true> <<<grid, threads, 0, (cudaStream_t) stream>>>(
             gate, up, gate_out, blocks, scales, nb);
     else
-        swilu_quantize_q8_0_kernel<KIND, false><<<grid, threads, 0, (cudaStream_t) stream>>>(
+        swilu_quantize_q8_0_kernel<KIND, false> <<<grid, threads, 0, (cudaStream_t) stream>>>(
             gate, up, gate_out, blocks, nullptr, nb);
     const cudaError_t e = cudaGetLastError();
     if (e != cudaSuccess) {
@@ -305,9 +305,9 @@ void swilu_quantize_q8_K(const float* gate, const float* up, float* gate_out, in
     const int threads = 64;                                  // 2 warps = 2 blocks of 256 pairs
     const unsigned grid = (unsigned) ((nb + 1) / 2);
     switch (swilu_kind) {
-        case 0: swilu_quantize_q8_K_kernel<0><<<grid, threads, 0, (cudaStream_t) stream>>>(gate, up, gate_out, blocks, nb); break;
-        case 1: swilu_quantize_q8_K_kernel<1><<<grid, threads, 0, (cudaStream_t) stream>>>(gate, up, gate_out, blocks, nb); break;
-        default: swilu_quantize_q8_K_kernel<2><<<grid, threads, 0, (cudaStream_t) stream>>>(gate, up, gate_out, blocks, nb); break;
+        case 0: swilu_quantize_q8_K_kernel<0> <<<grid, threads, 0, (cudaStream_t) stream>>>(gate, up, gate_out, blocks, nb); break;
+        case 1: swilu_quantize_q8_K_kernel<1> <<<grid, threads, 0, (cudaStream_t) stream>>>(gate, up, gate_out, blocks, nb); break;
+        default: swilu_quantize_q8_K_kernel<2> <<<grid, threads, 0, (cudaStream_t) stream>>>(gate, up, gate_out, blocks, nb); break;
     }
     const cudaError_t e = cudaGetLastError();
     if (e != cudaSuccess) {

@@ -1161,6 +1161,7 @@ public:
         // from here the engine holds the file's conversation, or none
         leave();
         e_.reset();
+        maybe_demote_for_restore(n);
         for (int64_t first = 0; first < n; first += per) {
             const int64_t m = std::min(per, n - first);
             if (!get(buf.get(), (size_t) m * row)) {
@@ -2674,6 +2675,7 @@ private:
             if (!cur().seq.empty() && park(slots_.size(), nullptr, true)) cur_ = take(cur_);
             slots_[cur_] = Slot{};
             e_.reset();
+            maybe_demote_for_restore(need);
             struct SlotRollback {
                 Slot* slot;
                 bool armed = true;
@@ -2963,6 +2965,7 @@ private:
             if (p.rows[k].keep != cur().rows[k].keep) break;
         }
         if (!cur().seq.empty() && park(slots_.size(), nullptr, true)) cur_ = take(cur_);
+        if (have == 0) maybe_demote_for_restore(at);
         Slot c;
         c.seq.assign(p.seq.begin(), p.seq.begin() + (std::ptrdiff_t) at);
         c.prompt = at;
@@ -3670,6 +3673,7 @@ private:
             }
             slots_[cur_] = Slot{};
             e_.reset();
+            maybe_demote_for_restore(need);
             try {
                 for (const ConvRowSegView& rs : segs) {
                     if (rs.first >= need) break;
@@ -4497,6 +4501,7 @@ private:
             if (in.rows[k].keep != cur().rows[k].keep) break;
         }
         if (cur().seq.empty() || !park(i, nullptr, true)) slots_[cur_] = Slot{};
+        if (have == 0) maybe_demote_for_restore(need);
         for (const Rows& r : in.rows) {
             const int64_t a = std::max(r.first, have), b = std::min(r.first + r.keep, need);
             if (a < b) e_.load_rows(r.blob->data(), r.first, r.count, a, b - a);
@@ -5399,12 +5404,19 @@ private:
         return false;
     }
 
+    void maybe_demote_for_restore(int64_t tokens) {
+        if constexpr (requires(E& eng) { eng.kv_staged(); eng.kv_demoted(); eng.kv_stage_above(); eng.demote_kv(true); }) {
+            if (e_.kv_staged() && !e_.kv_demoted() && tokens >= e_.kv_stage_above()) e_.demote_kv(/*force=*/true);
+        }
+    }
+
     int64_t restore_from_disk(const DiskMatch& dm) {
         const Clock::time_point t0 = Clock::now();
         disk_->touch(dm);
         if (!cur().seq.empty() && park(slots_.size(), nullptr, true)) cur_ = take(cur_);
         slots_[cur_] = Slot{};
         e_.reset();
+        maybe_demote_for_restore(dm.tokens);
 
         DiskRestoreResult res;
         std::string err;
