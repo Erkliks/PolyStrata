@@ -1775,6 +1775,7 @@ public:
             leave();
         }
         e_.reset();
+        maybe_demote_for_restore(n);
         for (int64_t first = 0; first < n; first += per) {
             const int64_t m = std::min(per, n - first);
             if (!get(buf.get(), (size_t) m * row)) {
@@ -4590,6 +4591,7 @@ private:
                 }
             } rollback{this, cur_};
             try {
+                maybe_demote_for_restore(need);
                 for (int64_t first = 0; first < n; first += per) {
                     const int64_t m = std::min(per, n - first);
                     if (!get(buf.get(), (size_t) m * row)) {
@@ -5104,6 +5106,7 @@ private:
             e_.reset();
             have = 0;
         }
+        if (have == 0) maybe_demote_for_restore(at);
         bool inherit_rows = true;
         for (const Rows& r : p.rows) {
             if (r.first >= at) break;
@@ -5905,6 +5908,7 @@ private:
             clear_slot_keep_gpu(cur_);
             e_.reset();
             try {
+                maybe_demote_for_restore(need);
                 for (const ConvRowSegView& rs : segs) {
                     if (rs.first >= need) break;
                     const int64_t take_n = std::min(rs.keep, need - rs.first);
@@ -7157,6 +7161,7 @@ private:
                     if (in.rows[k].keep != old_rows[k].keep) break;
                 }
             }
+            if (have == 0) maybe_demote_for_restore(need);
             for (const Rows& r : in.rows) {
                 const int64_t a = std::max(r.first, have), b = std::min(r.first + r.keep, need);
                 if (a < b) e_.load_rows(r.blob->data(), r.first, r.count, a, b - a);
@@ -7198,6 +7203,7 @@ private:
         }
         {
             ScopedValueGuard switch_guard(cur_parked_for_switch_, true);
+            if (have == 0) maybe_demote_for_restore(need);
             for (const Rows& r : in.rows) {
                 const int64_t a = std::max(r.first, have), b = std::min(r.first + r.keep, need);
                 if (a < b) e_.load_rows(r.blob->data(), r.first, r.count, a, b - a);
@@ -8415,6 +8421,14 @@ private:
         return false;
     }
 
+    // Plan the full restore before the first chunk fills the staged KV window.
+    void maybe_demote_for_restore(int64_t tokens) {
+        if constexpr (requires(E& eng) { eng.kv_staged(); eng.kv_demoted(); eng.kv_stage_above(); eng.demote_kv(true); }) {
+            if (e_.kv_staged() && !e_.kv_demoted() && tokens >= e_.kv_stage_above())
+                e_.demote_kv(/*force=*/true);
+        }
+    }
+
     int64_t restore_from_disk(const DiskMatch& dm) {
         const Clock::time_point t0 = Clock::now();
         if (!ephemeral_guard_) disk_->touch(dm);
@@ -8436,6 +8450,7 @@ private:
         if (ephemeral_guard_) disk_->touch(dm);
         clear_slot_keep_gpu(cur_);
         e_.reset();
+        maybe_demote_for_restore(dm.tokens);
 
         DiskRestoreResult res;
         std::string err;
